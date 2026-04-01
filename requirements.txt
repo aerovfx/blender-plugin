@@ -1,0 +1,12 @@
+# Pixibox 3D Blender Plugin Requirements
+
+# Core dependencies
+Pillow>=9.0.0
+websocket-client>=1.0.0
+
+# Development dependencies (optional)
+pytest>=7.0.0
+black>=22.0.0
+isort>=5.0.0
+flake8>=4.0.0
+mypy>=0.950

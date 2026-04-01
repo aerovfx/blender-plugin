@@ -1,0 +1,76 @@
+Pixibox 3D Blender Plugin - Project Structure
+==============================================
+
+Directory Layout:
+/plugins/blender-plugin/
+├── pixibox_addon/                  # Main addon package
+│   ├── __init__.py                 # Addon initialization, registration, bl_info
+│   ├── api.py                      # PixiboxAPI client class
+│   ├── bridge.py                   # PixiboxBridge WebSocket client
+│   ├── operators.py                # Blender operator classes
+│   ├── panels.py                   # UI panels and preferences
+│   ├── utils.py                    # Utility functions
+│   └── py.typed                    # PEP 561 type marker
+├── .gitignore                      # Git ignore patterns
+├── CHANGELOG.md                    # Version history
+├── CONTRIBUTING.md                 # Contribution guidelines
+├── LICENSE                         # MIT license
+├── README.md                       # Project documentation
+├── requirements.txt                # Python dependencies
+└── setup.py                        # Package setup configuration
+
+File Statistics:
+- Total Files: 14
+- Python Modules: 7
+- Documentation: 5
+- Config Files: 2
+
+Core Components:
+
+1. API Client (__init__.py, api.py)
+   - HTTP REST client for Pixibox.ai API
+   - Authentication via Bearer token
+   - Methods: generate, get_generation, download_model, list_generations, etc.
+   - Type-safe with full docstrings
+
+2. Live Bridge (bridge.py)
+   - WebSocket client for real-time synchronization
+   - Automatic reconnection with exponential backoff
+   - Generation completion callbacks
+   - Threading support for non-blocking connections
+
+3. Blender Operators (operators.py)
+   - PIXIBOX_OT_generate: Text/Image-to-3D generation
+   - PIXIBOX_OT_generate_from_viewport: Viewport rendering
+   - PIXIBOX_OT_import_generation: Cloud library import
+   - PIXIBOX_OT_export_usd: USD/USDZ export
+   - PIXIBOX_OT_bridge_reconnect: Live Bridge connection
+   - PIXIBOX_OT_bridge_disconnect: Live Bridge disconnection
+
+4. UI Panels (panels.py)
+   - PIXIBOX_PT_main_panel: Main 3D View sidebar (tabbed)
+   - PIXIBOX_PT_settings: Settings sub-panel
+   - PixiboxAddonPreferences: Addon preferences
+   - Tabs: Generate, Browse, Live Bridge
+
+5. Utilities (utils.py)
+   - GLB/USD import/export
+   - Viewport rendering
+   - Material creation
+   - Scene object manipulation
+   - Configuration management
+
+Requirements:
+- Blender 3.6+
+- Python 3.10+
+- Pillow (image handling)
+- websocket-client (Live Bridge)
+
+Installation:
+1. Copy pixibox_addon/ to Blender addons folder
+2. Enable in Blender Preferences > Add-ons
+3. Configure API token in addon preferences
+
+Version: 2.0.0
+License: MIT
+Author: Pixibox.ai
