@@ -1,269 +1,271 @@
-"""
-Blender UI panels for Pixibox addon
-"""
-
-from typing import Any, Optional
+"""Blender UI panel for Pixibox AI."""
 
 import bpy
-from bpy.types import AddonPreferences, Context, Panel, UILayout
+from bpy.props import StringProperty, EnumProperty, BoolProperty
+from .preferences import get_preferences
+from .api import PixiboxAPI
+from .operators import get_bridge
 
-from . import utils
 
+class PIXIBOX_PT_main_panel(bpy.types.Panel):
+    """Main Pixibox panel in 3D Viewport sidebar."""
 
-class PixiboxAddonPreferences(AddonPreferences):
-    """Addon preferences panel"""
+    bl_label = "Pixibox AI"
+    bl_idname = "PIXIBOX_PT_main_panel"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "Pixibox"
 
-    bl_idname = __package__
+    # Cache API key validation to avoid HTTP call on every panel redraw
+    _api_key_cache = {"key": "", "valid": False}
 
-    api_token: bpy.props.StringProperty(
-        name="API Token",
-        description="Your Pixibox.ai API token (get from https://pixibox.ai/account)",
-        default="",
-        subtype="PASSWORD",
-    )
-
-    api_url: bpy.props.StringProperty(
-        name="API URL",
-        description="Pixibox API endpoint (leave empty for default)",
-        default="https://api.pixibox.ai",
-    )
-
-    auto_import: bpy.props.BoolProperty(
-        name="Auto Import Models",
-        description="Automatically import generated models into scene",
-        default=True,
-    )
-
-    live_bridge_auto_connect: bpy.props.BoolProperty(
-        name="Auto-Connect Live Bridge",
-        description="Automatically reconnect Live Bridge on startup",
-        default=True,
-    )
-
-    def draw(self, context: Context) -> None:
-        """Draw preferences panel"""
+    def draw(self, context):
+        """Draw the panel UI."""
         layout = self.layout
+        prefs = get_preferences()
 
-        # Header
-        layout.label(text="Pixibox 3D Settings", icon="PREFERENCES")
+        # Check API key status (cached to avoid HTTP call every redraw)
+        api_key_valid = False
+        if prefs.api_key:
+            cache = PIXIBOX_PT_main_panel._api_key_cache
+            if cache["key"] == prefs.api_key:
+                api_key_valid = cache["valid"]
+            else:
+                api = PixiboxAPI(prefs.api_key)
+                api_key_valid, _ = api.validate_api_key()
+                PIXIBOX_PT_main_panel._api_key_cache = {"key": prefs.api_key, "valid": api_key_valid}
 
-        # API Configuration
-        box = layout.box()
-        box.label(text="API Configuration", icon="SETTINGS")
-        box.prop(self, "api_token", text="API Token")
-        box.prop(self, "api_url", text="API URL")
+        # Header with API status
+        row = layout.row(align=True)
+        if api_key_valid:
+            row.label(text="API Key: Connected", icon="CHECKMARK")
+        else:
+            row.label(text="API Key: Not Set", icon="ERROR")
 
-        # Test connection button
-        row = box.row()
-        row.operator("pixibox.test_connection", text="Test Connection")
+        # Set API Key button
+        if not api_key_valid:
+            layout.operator("pixibox.set_api_key", icon="KEY_HLT")
+            layout.separator()
+            layout.label(
+                text="Get your API key at pixibox.ai/dashboard", icon="INFO"
+            )
+            return
 
-        # Options
+        layout.separator()
+
+        # Input Type Selection
+        row = layout.row()
+        row.label(text="Input Type:", icon="PREVIEW_RANGE")
+        row.prop(context.scene, "pixibox_input_type", expand=True)
+
+        # Input Field (dynamic based on type)
+        if context.scene.pixibox_input_type == "text":
+            layout.label(text="Text Prompt:", icon="WORDWRAP_ON")
+            layout.prop(
+                context.scene, "pixibox_text_prompt", text="", icon="OUTLINER_DATA_EMPTY"
+            )
+        else:
+            layout.label(text="Image File:", icon="IMAGE_DATA")
+            layout.prop(
+                context.scene, "pixibox_image_path", text="", icon="FILE_IMAGE"
+            )
+
+        layout.separator()
+
+        # Model Selection
+        layout.label(text="AI Model:", icon="EXPERIMENTAL")
+        layout.prop(context.scene, "pixibox_model", expand=False)
+
+        layout.separator()
+
+        # Generation Options
         box = layout.box()
         box.label(text="Options", icon="PREFERENCES")
-        box.prop(self, "auto_import", text="Auto Import Generated Models")
-        box.prop(self, "live_bridge_auto_connect", text="Auto-Connect Live Bridge")
+        box.prop(context.scene, "pixibox_auto_import", toggle=True)
+
+        layout.separator()
+
+        # Generate Button
+        row = layout.row(align=True)
+        row.scale_y = 1.5
+        if not hasattr(context.scene, "pixibox_generating"):
+            row.operator("pixibox.generate", icon="PLAY")
+        else:
+            row.operator("pixibox.generate", icon="PLAY")
+
+        # Viewport Screenshot Option
+        row = layout.row(align=True)
+        row.operator("pixibox.generate_from_viewport", text="From Viewport", icon="RENDER_RESULT")
+
+        layout.separator()
+
+        # Dashboard Link
+        row = layout.row()
+        row.operator("pixibox.open_dashboard", text="Open Dashboard", icon="WORLD")
+
+        layout.separator()
+
+        # Export Section
+        box = layout.box()
+        box.label(text="Export", icon="EXPORT")
+        row = box.row()
+        row.prop(context.scene, "pixibox_export_format", text="Format")
+        row = box.row()
+        row.operator("pixibox.push_scene", text="Push Scene", icon="EXTERNAL_DATA")
+
+        layout.separator()
+
+        # USD Import Section
+        box = layout.box()
+        box.label(text="Import USD", icon="IMPORT")
+        row = box.row()
+        row.prop(context.scene, "pixibox_usd_format", text="Format")
+        row = box.row()
+        row.prop(context.scene, "pixibox_import_gen_id", text="")
+        row = box.row()
+        row.operator("pixibox.import_usd", text="Import USD", icon="IMPORT")
+
+        layout.separator()
+
+        # Live Bridge Section
+        box = layout.box()
+        box.label(text="Live Bridge", icon="LINKED")
+
+        # Connection status indicator (uses module-level bridge)
+        bridge = get_bridge()
+        bridge_connected = bridge is not None and bridge.is_connected()
+
+        row = box.row(align=True)
+        if bridge_connected:
+            row.label(text="Status: Connected", icon="CHECKMARK")
+            row.operator(
+                "pixibox.toggle_live_bridge", text="Disconnect", icon="X", depress=True
+            )
+        else:
+            row.label(text="Status: Disconnected", icon="X")
+            row.operator(
+                "pixibox.toggle_live_bridge", text="Connect", icon="PLAY"
+            )
+
+        # Auto-import toggle
+        box.prop(context.scene, "pixibox_live_bridge_auto_import", toggle=True)
+
+        layout.separator()
+
+        # Scene Browser Section
+        row = layout.row()
+        row.operator("pixibox.browse_scenes", text="Browse Generations", icon="FILEBROWSER")
+
+        if context.scene.pixibox_show_scene_browser:
+            try:
+                import json
+                scenes = json.loads(context.scene.pixibox_scene_list)
+                if scenes:
+                    box = layout.box()
+                    box.label(text="Recent Generations", icon="TIME")
+                    for scene in scenes[:5]:
+                        row = box.row()
+                        gen_id = scene.get("id", "Unknown")[:12] + "..."
+                        row.label(text=gen_id)
+                        row.operator(
+                            "pixibox.import_usd",
+                            text="Import",
+                            icon="IMPORT",
+                        ).generation_id = scene.get("id", "")
+            except:
+                pass
+
+        layout.separator()
+
+        # History Section — uses the scene list loaded by browse_scenes
+        # (pixibox_generations was never registered; use pixibox_scene_list instead)
 
 
-class PIXIBOX_PT_main_panel(Panel):
-    """Main Pixibox panel in 3D View sidebar"""
-
-    bl_label = "Pixibox 3D"
-    bl_idname = "PIXIBOX_PT_main"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Pixibox"
-
-    # Tabs
-    tab: bpy.props.EnumProperty(
-        name="Tab",
+def register_scene_properties():
+    """Register scene properties for UI state."""
+    bpy.types.Scene.pixibox_input_type = EnumProperty(
+        name="Input Type",
         items=[
-            ("GENERATE", "Generate", "Generate new models"),
-            ("BROWSE", "Browse", "Import from cloud library"),
-            ("BRIDGE", "Live Bridge", "Real-time sync"),
+            ("text", "Text", "Generate from text prompt"),
+            ("image", "Image", "Generate from image file"),
         ],
-        default="GENERATE",
+        default="text",
     )
 
-    def draw(self, context: Context) -> None:
-        """Draw main panel"""
-        layout = self.layout
-        scene = context.scene
+    bpy.types.Scene.pixibox_text_prompt = StringProperty(
+        name="Text Prompt",
+        description="Describe the 3D model you want to generate",
+        default="A red cube with metallic surface",
+    )
 
-        # Tabs
-        row = layout.row()
-        row.prop(self, "tab", expand=True)
+    bpy.types.Scene.pixibox_image_path = StringProperty(
+        name="Image Path",
+        description="Path to input image file",
+        subtype="FILE_PATH",
+        default="",
+    )
 
-        # Content based on tab
-        if self.tab == "GENERATE":
-            self._draw_generate_tab(context, layout)
-        elif self.tab == "BROWSE":
-            self._draw_browse_tab(context, layout)
-        elif self.tab == "BRIDGE":
-            self._draw_bridge_tab(context, layout)
+    bpy.types.Scene.pixibox_model = EnumProperty(
+        name="AI Model",
+        items=[
+            ("trellis-2", "Trellis 2 (Fast)", "Fast, high-quality 3D generation"),
+            ("hunyuan-3d", "Hunyuan 3D", "High-quality photorealistic models"),
+            ("nvidia-edify", "NVIDIA Edify 3D", "Professional 3D generation"),
+        ],
+        default="trellis-2",
+    )
 
-    def _draw_generate_tab(self, context: Context, layout: UILayout) -> None:
-        """Draw generation tab"""
-        scene = context.scene
+    bpy.types.Scene.pixibox_auto_import = BoolProperty(
+        name="Auto-Import Model",
+        description="Automatically import generated model into scene",
+        default=True,
+    )
 
-        # Mode selection
-        layout.label(text="Generation Mode")
-        layout.prop(scene, "pixibox_generation_mode", expand=True)
+    bpy.types.Scene.pixibox_export_format = EnumProperty(
+        name="Export Format",
+        items=[
+            ("usd", "USD (USDA)", "ASCII USD format"),
+            ("glb", "GLB", "Binary glTF format"),
+            ("obj", "OBJ", "Wavefront OBJ format"),
+        ],
+        default="usd",
+    )
 
-        # Prompt input
-        if scene.pixibox_generation_mode == "TEXT":
-            layout.label(text="Text Prompt")
-            layout.prop(scene, "pixibox_text_prompt", text="")
-        else:
-            layout.label(text="Image")
-            layout.prop(scene, "pixibox_image_path", text="")
+    bpy.types.Scene.pixibox_usd_format = EnumProperty(
+        name="USD Format",
+        items=[
+            ("usda", "USDA (ASCII)", "Human-readable USD format"),
+            ("usdz", "USDZ (Zipped)", "Compressed USD with textures"),
+        ],
+        default="usda",
+    )
 
-        # Model selection
-        layout.label(text="AI Model")
-        layout.prop(scene, "pixibox_selected_model", text="")
+    bpy.types.Scene.pixibox_import_gen_id = StringProperty(
+        name="Generation ID",
+        description="ID of generation to import from Pixibox",
+        default="",
+    )
 
-        # Model options (hardcoded for now)
-        col = layout.column()
-        col.scale_y = 0.8
-        col.enabled = True
+    bpy.types.Scene.pixibox_live_bridge_connected = BoolProperty(
+        name="Live Bridge Connected",
+        description="Live Bridge connection status",
+        default=False,
+    )
 
-        models = [
-            ("nvidia-edify", "NVIDIA Edify 3D"),
-            ("hunyuan-3d", "Tencent Hunyuan 3D"),
-            ("fal-ai", "Fal.ai"),
-            ("replicate", "Replicate"),
-        ]
+    bpy.types.Scene.pixibox_live_bridge_auto_import = BoolProperty(
+        name="Auto-Import on Live Bridge",
+        description="Automatically import new models generated on Pixibox web",
+        default=True,
+    )
 
-        for model_id, model_label in models:
-            row = col.row()
-            row.operator_enum("pixibox.set_model")
+    bpy.types.Scene.pixibox_scene_list = StringProperty(
+        name="Scene List",
+        description="JSON list of recent generations",
+        default="[]",
+    )
 
-        # Generate button
-        col = layout.column()
-        col.scale_y = 1.5
-        col.enabled = not scene.pixibox_is_generating
-
-        if scene.pixibox_is_generating:
-            col.label(text="Generating...", icon="SPINNER")
-        else:
-            col.operator("pixibox.generate", text="Generate Model", icon="MOD_REMESH")
-
-        # Viewport generation
-        layout.separator()
-        layout.label(text="Alternative")
-        layout.operator("pixibox.generate_from_viewport", text="Generate from Viewport", icon="RENDER_STILL")
-
-    def _draw_browse_tab(self, context: Context, layout: UILayout) -> None:
-        """Draw cloud library browse tab"""
-        try:
-            api_token, api_url = utils.get_api_config()
-            from .api import PixiboxAPI
-
-            api = PixiboxAPI(api_token=api_token, api_url=api_url)
-
-            # List generations
-            layout.label(text="Your Generations")
-            generations = api.list_generations(limit=10)
-
-            if not generations:
-                layout.label(text="No generations yet", icon="INFO")
-            else:
-                for gen in generations:
-                    row = layout.row()
-                    row.label(text=gen.get("prompt", "Untitled")[:40])
-                    row.operator(
-                        "pixibox.import_generation",
-                        text="Import",
-                        icon="IMPORT",
-                    ).generation_id = gen.get("id")
-
-        except Exception as e:
-            layout.label(text=f"Error: {str(e)[:50]}", icon="ERROR")
-
-    def _draw_bridge_tab(self, context: Context, layout: UILayout) -> None:
-        """Draw Live Bridge tab"""
-        scene = context.scene
-
-        # Status
-        layout.label(text="Live Bridge Status")
-        status_text = "Connected" if scene.pixibox_bridge_connected else "Disconnected"
-        status_icon = "PLAY" if scene.pixibox_bridge_connected else "PAUSE"
-        layout.label(text=status_text, icon=status_icon)
-
-        # Controls
-        layout.separator()
-        if scene.pixibox_bridge_connected:
-            layout.operator("pixibox.bridge_disconnect", text="Disconnect", icon="PAUSE")
-        else:
-            layout.operator("pixibox.bridge_reconnect", text="Connect", icon="PLAY")
-
-        # Info
-        layout.separator()
-        layout.label(text="Info")
-        box = layout.box()
-        box.label(text="Live Bridge syncs models")
-        box.label(text="generated on pixibox.ai")
-        box.label(text="directly to your scene")
-
-
-class PIXIBOX_PT_settings(Panel):
-    """Settings panel"""
-
-    bl_label = "Settings"
-    bl_idname = "PIXIBOX_PT_settings"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Pixibox"
-    bl_parent_id = "PIXIBOX_PT_main"
-    bl_options = {"DEFAULT_CLOSED"}
-
-    def draw(self, context: Context) -> None:
-        """Draw settings"""
-        layout = self.layout
-
-        layout.label(text="Addon Settings", icon="PREFERENCES")
-        layout.operator("preferences.addon_show", text="Open Preferences")
-
-        layout.separator()
-
-        layout.label(text="Export Options")
-        layout.prop(context.scene, "pixibox_export_format", text="Format")
-
-
-# Additional operator for testing connection
-class PIXIBOX_OT_test_connection(bpy.types.Operator):
-    """Test API connection"""
-
-    bl_idname = "pixibox.test_connection"
-    bl_label = "Test Connection"
-
-    def execute(self, context: Context):
-        try:
-            api_token, api_url = utils.get_api_config()
-            from .api import PixiboxAPI
-
-            api = PixiboxAPI(api_token=api_token, api_url=api_url)
-
-            if api.health_check():
-                self.report({"INFO"}, "Connected successfully to Pixibox API")
-                return {"FINISHED"}
-            else:
-                self.report({"ERROR"}, "Failed to connect to Pixibox API")
-                return {"CANCELLED"}
-
-        except RuntimeError as e:
-            self.report({"ERROR"}, str(e))
-            return {"CANCELLED"}
-
-
-# Helper operator to set model
-class PIXIBOX_OT_set_model(bpy.types.Operator):
-    """Set selected AI model"""
-
-    bl_idname = "pixibox.set_model"
-    bl_label = "Set Model"
-
-    model: bpy.props.StringProperty(name="Model ID")
-
-    def execute(self, context: Context):
-        context.scene.pixibox_selected_model = self.model
-        return {"FINISHED"}
+    bpy.types.Scene.pixibox_show_scene_browser = BoolProperty(
+        name="Show Scene Browser",
+        description="Show generation browser in panel",
+        default=False,
+    )

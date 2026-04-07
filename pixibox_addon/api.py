@@ -1,273 +1,305 @@
-"""
-Pixibox API client for communicating with Pixibox.ai backend
+"""Pixibox API client for Blender plugin.
+
+Maps to the Enterprise API mounted at /api/v1/ and the export API at /api/export/.
+See server/src/routes/enterprise.ts and server/src/routes/export.ts for the backend.
 """
 
 import json
+import urllib.request
+import urllib.error
 import os
-from pathlib import Path
-from typing import Any, Dict, List, Optional
-from urllib.parse import urljoin
-from urllib.request import Request, urlopen
-from urllib.error import URLError, HTTPError
+from typing import Optional, Dict, Any, Tuple, List
 
 
 class PixiboxAPI:
-    """Client for Pixibox.ai API"""
+    """API client for Pixibox.ai services."""
 
-    def __init__(
-        self,
-        api_token: str,
-        api_url: str = "https://api.pixibox.ai",
-    ) -> None:
-        """
-        Initialize Pixibox API client
+    # Default base URL — the production server origin.
+    BASE_URL = "https://pixibox.ai"
+    TIMEOUT = 30
+
+    def __init__(self, api_key: str, base_url: str = ""):
+        """Initialize API client with API key.
 
         Args:
-            api_token: Authentication token from Pixibox.ai
-            api_url: Base URL for Pixibox API (default: https://api.pixibox.ai)
+            api_key: Enterprise API key (created via POST /api/v1/keys).
+            base_url: Optional server origin override (e.g. http://localhost:8080).
         """
-        self.api_token = api_token
-        self.api_url = api_url.rstrip("/")
-        self.timeout = 30
+        self.api_key = api_key
+        self.base_url = (base_url or self.BASE_URL).rstrip("/")
+        self.headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "Blender-Pixibox-Plugin/2.0",
+        }
 
-    def _make_request(
+    # ── internal helpers ──────────────────────────────────────
+
+    def _url(self, path: str) -> str:
+        return f"{self.base_url}{path}"
+
+    def _json_request(
         self,
         method: str,
-        endpoint: str,
-        data: Optional[Dict[str, Any]] = None,
-        headers: Optional[Dict[str, str]] = None,
+        path: str,
+        data: Optional[dict] = None,
+        timeout: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """
-        Make HTTP request to API
-
-        Args:
-            method: HTTP method (GET, POST, etc.)
-            endpoint: API endpoint path
-            data: Request body data
-            headers: Additional headers
-
-        Returns:
-            Parsed JSON response
-
-        Raises:
-            RuntimeError: If request fails
-        """
-        url = urljoin(self.api_url, endpoint)
-
-        req_headers = {
-            "Authorization": f"Bearer {self.api_token}",
-            "Content-Type": "application/json",
-        }
-        if headers:
-            req_headers.update(headers)
-
-        req_data = None
-        if data:
-            req_data = json.dumps(data).encode("utf-8")
-
+        """Make JSON HTTP request, return parsed response."""
+        url = self._url(path)
+        body = json.dumps(data).encode("utf-8") if data else None
+        req = urllib.request.Request(
+            url, method=method, headers=self.headers, data=body
+        )
         try:
-            request = Request(url, data=req_data, headers=req_headers, method=method)
-            with urlopen(request, timeout=self.timeout) as response:
-                response_data = response.read().decode("utf-8")
-                return json.loads(response_data) if response_data else {}
-        except HTTPError as e:
-            error_body = e.read().decode("utf-8")
+            with urllib.request.urlopen(req, timeout=timeout or self.TIMEOUT) as resp:
+                raw = resp.read().decode("utf-8")
+                return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as e:
+            error_body = e.read().decode("utf-8", errors="replace")
             try:
-                error_data = json.loads(error_body)
-                error_msg = error_data.get("error", str(e))
-            except json.JSONDecodeError:
-                error_msg = error_body or str(e)
-            raise RuntimeError(f"API Error ({e.code}): {error_msg}") from e
-        except URLError as e:
+                err = json.loads(error_body)
+                msg = err.get("error", {})
+                if isinstance(msg, dict):
+                    msg = msg.get("message", str(e))
+            except (json.JSONDecodeError, AttributeError):
+                msg = error_body or str(e)
+            raise RuntimeError(f"API Error ({e.code}): {msg}") from e
+        except urllib.error.URLError as e:
             raise RuntimeError(f"Connection Error: {e.reason}") from e
-        except Exception as e:
-            raise RuntimeError(f"Request failed: {str(e)}") from e
+
+    # ── generation ────────────────────────────────────────────
 
     def generate(
-        self,
-        mode: str,
-        prompt: str,
-        model: str,
-        image_path: Optional[str] = None,
-    ) -> Dict[str, Any]:
-        """
-        Generate 3D model from text or image
+        self, input_type: str, input_data: str, model: str
+    ) -> Tuple[bool, Optional[str], str]:
+        """Start a 3D generation request.
+
+        Calls POST /api/v1/generate (Enterprise API).
 
         Args:
-            mode: "text-to-3d" or "image-to-3d"
-            prompt: Text description for generation
-            model: AI model identifier (e.g., "nvidia-edify", "hunyuan-3d")
-            image_path: Path to image file for image-to-3d mode
+            input_type: 'image' or 'text'
+            input_data: For image → a publicly accessible URL.
+                        For text  → the text prompt.
+            model: AI model slug (e.g., 'trellis-2', 'hunyuan-3d')
 
         Returns:
-            Generation result with id, status, etc.
-
-        Raises:
-            RuntimeError: If generation request fails
+            Tuple of (success, generation_id, message)
         """
-        if mode not in ("text-to-3d", "image-to-3d"):
-            raise ValueError(f"Invalid mode: {mode}")
-
-        request_data = {
-            "mode": mode,
-            "prompt": prompt,
-            "model": model,
-        }
-
-        if mode == "image-to-3d" and image_path:
-            # For image uploads, we'd use multipart/form-data
-            # This is a simplified implementation
-            with open(image_path, "rb") as f:
-                image_data = f.read()
-            request_data["image"] = image_data.hex()
-
-        return self._make_request("POST", "/api/v1/generations", request_data)
-
-    def get_generation(self, generation_id: str) -> Dict[str, Any]:
-        """
-        Get generation details
-
-        Args:
-            generation_id: ID of generation to retrieve
-
-        Returns:
-            Generation details including status, model URLs, etc.
-
-        Raises:
-            RuntimeError: If request fails
-        """
-        return self._make_request("GET", f"/api/v1/generations/{generation_id}")
-
-    def list_generations(
-        self,
-        limit: int = 20,
-        offset: int = 0,
-    ) -> List[Dict[str, Any]]:
-        """
-        List all generations for authenticated user
-
-        Args:
-            limit: Maximum number of results
-            offset: Pagination offset
-
-        Returns:
-            List of generation objects
-        """
-        endpoint = f"/api/v1/generations?limit={limit}&offset={offset}"
-        response = self._make_request("GET", endpoint)
-        return response.get("generations", [])
-
-    def download_model(
-        self,
-        generation_id: str,
-        format: str = "glb",
-    ) -> Optional[str]:
-        """
-        Download generated model file
-
-        Args:
-            generation_id: ID of generation
-            format: Download format ("glb", "usd", "usdz")
-
-        Returns:
-            Local file path where model was saved
-
-        Raises:
-            RuntimeError: If download fails
-        """
-        if format not in ("glb", "usd", "usdz"):
-            raise ValueError(f"Invalid format: {format}")
-
-        gen_data = self.get_generation(generation_id)
-
-        # Get download URL based on format
-        download_url = None
-        if format == "glb":
-            download_url = gen_data.get("glb_url")
-        elif format == "usd":
-            download_url = gen_data.get("usd_url")
-        elif format == "usdz":
-            download_url = gen_data.get("usdz_url")
-
-        if not download_url:
-            raise RuntimeError(f"No {format} download available for generation {generation_id}")
-
-        # Download file to temp directory
         try:
-            from urllib.request import urlretrieve
+            # Map plugin types to backend types
+            type_map = {"image": "image_to_3d", "text": "text_to_3d"}
+            gen_type = type_map.get(input_type)
+            if not gen_type:
+                return False, None, f"Invalid input_type: {input_type!r}. Use 'image' or 'text'."
 
-            temp_dir = Path.home() / ".pixibox" / "downloads"
-            temp_dir.mkdir(parents=True, exist_ok=True)
+            payload: Dict[str, Any] = {
+                "type": gen_type,
+                "input": input_data,
+                "model": model,
+            }
 
-            filename = f"{generation_id}.{format}"
-            filepath = temp_dir / filename
+            data = self._json_request("POST", "/api/v1/generate", data=payload)
+            gen_id = data.get("id")
+            return True, gen_id, "Generation started successfully"
 
-            urlretrieve(download_url, str(filepath))
-            return str(filepath)
+        except RuntimeError as e:
+            return False, None, str(e)
         except Exception as e:
-            raise RuntimeError(f"Failed to download model: {str(e)}") from e
+            return False, None, f"Error: {str(e)}"
 
-    def export_generation(
-        self,
-        generation_id: str,
-        format: str = "glb",
-    ) -> Dict[str, Any]:
-        """
-        Export/convert generation to specified format
+    def check_status(self, generation_id: str) -> Tuple[str, Optional[str], str]:
+        """Check generation status.
+
+        Calls GET /api/v1/generations/:id (Enterprise API).
 
         Args:
-            generation_id: ID of generation
-            format: Target format ("glb", "usd", "usdz")
+            generation_id: ID returned from generate()
 
         Returns:
-            Export job details with status and download URL
-
-        Raises:
-            RuntimeError: If export request fails
-        """
-        data = {
-            "generation_id": generation_id,
-            "format": format,
-        }
-        return self._make_request("POST", "/api/v1/export", data)
-
-    def get_user_info(self) -> Dict[str, Any]:
-        """
-        Get current user information
-
-        Returns:
-            User profile including tier, usage limits, etc.
-        """
-        return self._make_request("GET", "/api/v1/user")
-
-    def check_quota(self) -> Dict[str, Any]:
-        """
-        Check generation quota and usage
-
-        Returns:
-            Quota information including generations remaining, plan type, etc.
-        """
-        return self._make_request("GET", "/api/v1/user/quota")
-
-    def list_models(self) -> List[Dict[str, Any]]:
-        """
-        List all available AI models
-
-        Returns:
-            List of available models with metadata
-        """
-        response = self._make_request("GET", "/api/v1/models")
-        return response.get("models", [])
-
-    def health_check(self) -> bool:
-        """
-        Check if API is accessible and token is valid
-
-        Returns:
-            True if API is healthy and authenticated, False otherwise
+            Tuple of (status, output_url, message)
+            status: 'pending', 'processing', 'completed', 'failed'
         """
         try:
-            self._make_request("GET", "/api/v1/health")
-            return True
-        except Exception:
-            return False
+            data = self._json_request("GET", f"/api/v1/generations/{generation_id}")
+            status = data.get("status", "unknown")
+            output_url = data.get("modelUrl")  # backend returns 'modelUrl'
+            message = data.get("errorMessage", "")
+            return status, output_url, message
+
+        except RuntimeError as e:
+            return "error", None, str(e)
+        except Exception as e:
+            return "error", None, str(e)
+
+    # ── download ──────────────────────────────────────────────
+
+    def download_model(self, url: str, filepath: str) -> Tuple[bool, str]:
+        """Download 3D model from URL (e.g., GCS signed URL).
+
+        Args:
+            url: Download URL (the 'modelUrl' from check_status)
+            filepath: Local file path to save to
+
+        Returns:
+            Tuple of (success, message)
+        """
+        try:
+            req = urllib.request.Request(url)
+            # Don't send auth headers to GCS signed URLs
+            with urllib.request.urlopen(req, timeout=120) as response:
+                with open(filepath, "wb") as f:
+                    while True:
+                        chunk = response.read(8192)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+            return True, f"Downloaded to {filepath}"
+        except Exception as e:
+            return False, str(e)
+
+    def upload_image(self, filepath: str) -> Tuple[bool, Optional[str], str]:
+        """Upload image to Pixibox storage via POST /api/v1/upload.
+
+        The returned URL can be used as ``input`` for generate(image_to_3d).
+
+        Args:
+            filepath: Local image file path
+
+        Returns:
+            Tuple of (success, image_url, message)
+        """
+        import mimetypes
+
+        if not os.path.exists(filepath):
+            return False, None, "File not found"
+
+        mime = mimetypes.guess_type(filepath)[0] or "image/png"
+        filename = os.path.basename(filepath)
+
+        with open(filepath, "rb") as f:
+            image_data = f.read()
+
+        boundary = "----PixiboxUploadBoundary"
+        body = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="image"; filename="{filename}"\r\n'
+            f"Content-Type: {mime}\r\n\r\n"
+        ).encode("utf-8") + image_data + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+        url = self._url("/api/v1/upload")
+        headers = dict(self.headers)
+        headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+
+        try:
+            req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=60) as response:
+                data = json.loads(response.read().decode("utf-8"))
+                img_url = data.get("url")
+                if img_url:
+                    return True, img_url, "Image uploaded"
+                return False, None, "No URL in response"
+        except urllib.error.HTTPError as e:
+            return False, None, f"Upload failed ({e.code})"
+        except Exception as e:
+            return False, None, str(e)
+
+    # ── models ────────────────────────────────────────────────
+
+    def list_models(self) -> Tuple[bool, list, str]:
+        """Get available AI models.
+
+        Calls GET /api/v1/models (public, no auth required).
+
+        Returns:
+            Tuple of (success, models_list, message)
+        """
+        try:
+            data = self._json_request("GET", "/api/v1/models")
+            models = data.get("models", [])
+            return True, models, ""
+        except Exception as e:
+            return False, [], str(e)
+
+    # ── auth validation ───────────────────────────────────────
+
+    def validate_api_key(self) -> Tuple[bool, str]:
+        """Validate API key via GET /api/v1/auth/validate.
+
+        Returns:
+            Tuple of (is_valid, message)
+        """
+        try:
+            data = self._json_request("GET", "/api/v1/auth/validate")
+            if data.get("valid"):
+                user = data.get("user", {})
+                return True, f"Valid — {user.get('email', 'unknown')} ({user.get('tier', '?')})"
+            return False, "API key validation failed"
+        except RuntimeError as e:
+            if "401" in str(e):
+                return False, "Invalid API key (401 Unauthorized)"
+            return False, str(e)
+        except Exception as e:
+            return False, str(e)
+
+    # ── export (format conversion) ────────────────────────────
+
+    def export_usd(
+        self, generation_id: str, format: str = "usda"
+    ) -> Tuple[bool, Optional[str], str]:
+        """Get export download URL for USD/other formats.
+
+        Calls GET /api/export/:generationId/:format
+
+        Args:
+            generation_id: ID of generation to export
+            format: 'usda', 'usdz', 'obj', 'stl', 'glb'
+
+        Returns:
+            Tuple of (success, download_url, message)
+        """
+        try:
+            data = self._json_request("GET", f"/api/export/{generation_id}/{format}")
+            download_url = data.get("url")
+            if download_url:
+                return True, download_url, f"Export ready ({format})"
+            else:
+                return False, None, "No download URL in response"
+        except RuntimeError as e:
+            return False, None, str(e)
+        except Exception as e:
+            return False, None, str(e)
+
+    def export_usdz(self, generation_id: str) -> Tuple[bool, Optional[str], str]:
+        """Convenience: export as USDZ."""
+        return self.export_usd(generation_id, format="usdz")
+
+    def download_usd(self, url: str, save_path: str) -> Tuple[bool, str]:
+        """Download USD file from export URL.
+
+        Args:
+            url: Download URL from export_usd()
+            save_path: Local file path
+
+        Returns:
+            Tuple of (success, message)
+        """
+        return self.download_model(url, save_path)
+
+    # ── list generations ──────────────────────────────────────
+
+    def get_scene_list(self, limit: int = 10) -> Tuple[bool, list, str]:
+        """Get user's recent generations via GET /api/v1/generations.
+
+        Args:
+            limit: Max results (1-100)
+
+        Returns:
+            Tuple of (success, scenes_list, message)
+        """
+        try:
+            data = self._json_request("GET", f"/api/v1/generations?limit={limit}")
+            generations = data.get("generations", [])
+            return True, generations, ""
+        except Exception as e:
+            return False, [], str(e)

@@ -1,122 +1,65 @@
-"""
-Pixibox 3D Blender Add-on
-Generate 3D models using AI directly in Blender
-"""
-
-from typing import Set
-
-import bpy
-
-from . import operators, panels
-
-# Addon metadata
 bl_info = {
-    "name": "Pixibox 3D",
-    "description": "Generate 3D models using AI (Text-to-3D, Image-to-3D, USD Import/Export, Live Bridge)",
+    "name": "Pixibox AI - 3D Generation",
     "author": "Pixibox.ai",
-    "version": (2, 0, 0),
+    "version": (2, 1, 0),
     "blender": (3, 6, 0),
-    "location": "View3D > Sidebar (N-Panel)",
-    "category": "3D View",
-    "support": "COMMUNITY",
-    "wiki_url": "https://docs.pixibox.ai/blender",
-    "tracker_url": "https://github.com/pixibox/pixibox-3d-blender/issues",
+    "location": "View3D > Sidebar > Pixibox",
+    "description": "Generate 3D models from images or text using AI, with USD support and Live Bridge sync",
+    "category": "Import-Export",
+    "doc_url": "https://pixibox.ai/docs/blender",
+    "tracker_url": "https://github.com/aerovfx/blender-plugin/issues",
 }
 
-# Classes to register
-_classes: Set[type] = set()
+import bpy
+from . import operators, panels, preferences
+
+classes = [
+    preferences.PixiboxPreferences,
+    operators.PIXIBOX_OT_set_api_key,
+    operators.PIXIBOX_OT_open_dashboard,
+    operators.PIXIBOX_OT_generate,
+    operators.PIXIBOX_OT_generate_from_viewport,
+    operators.PIXIBOX_OT_import_usd,
+    operators.PIXIBOX_OT_push_scene,
+    operators.PIXIBOX_OT_toggle_live_bridge,
+    operators.PIXIBOX_OT_browse_scenes,
+    panels.PIXIBOX_PT_main_panel,
+]
 
 
-def _register_class(cls: type) -> None:
-    """Register a class and track it"""
-    bpy.utils.register_class(cls)
-    _classes.add(cls)
+def register():
+    """Register all classes and scene properties."""
+    for cls in classes:
+        bpy.utils.register_class(cls)
+
+    # Register panel UI properties
+    panels.register_scene_properties()
 
 
-def register() -> None:
-    """Register addon classes and properties"""
-    # Register operators
-    _register_class(operators.PIXIBOX_OT_generate)
-    _register_class(operators.PIXIBOX_OT_generate_from_viewport)
-    _register_class(operators.PIXIBOX_OT_import_generation)
-    _register_class(operators.PIXIBOX_OT_export_usd)
-    _register_class(operators.PIXIBOX_OT_bridge_reconnect)
-    _register_class(operators.PIXIBOX_OT_bridge_disconnect)
+def unregister():
+    """Unregister all classes and clean up."""
+    # Stop Live Bridge if running
+    bridge = operators.get_bridge()
+    if bridge:
+        bridge.stop()
 
-    # Register panels
-    _register_class(panels.PIXIBOX_PT_main_panel)
-    _register_class(panels.PIXIBOX_PT_settings)
-
-    # Register addon preferences
-    _register_class(panels.PixiboxAddonPreferences)
-
-    # Add scene properties for state management
-    bpy.types.Scene.pixibox_generation_mode = bpy.props.EnumProperty(
-        name="Generation Mode",
-        description="Text-to-3D or Image-to-3D mode",
-        items=[
-            ("TEXT", "Text-to-3D", "Generate from text prompt"),
-            ("IMAGE", "Image-to-3D", "Generate from image"),
-        ],
-        default="TEXT",
-    )
-
-    bpy.types.Scene.pixibox_text_prompt = bpy.props.StringProperty(
-        name="Text Prompt",
-        description="Text description for 3D model generation",
-        default="",
-    )
-
-    bpy.types.Scene.pixibox_image_path = bpy.props.StringProperty(
-        name="Image Path",
-        description="Path to image for 3D model generation",
-        default="",
-        subtype="FILE_PATH",
-    )
-
-    bpy.types.Scene.pixibox_selected_model = bpy.props.StringProperty(
-        name="AI Model",
-        description="Selected AI model provider",
-        default="nvidia-edify",
-    )
-
-    bpy.types.Scene.pixibox_is_generating = bpy.props.BoolProperty(
-        name="Is Generating",
-        description="Whether a generation is in progress",
-        default=False,
-    )
-
-    bpy.types.Scene.pixibox_bridge_connected = bpy.props.BoolProperty(
-        name="Bridge Connected",
-        description="Whether Live Bridge is connected",
-        default=False,
-    )
-
-
-def unregister() -> None:
-    """Unregister addon classes and cleanup"""
-    # Unregister in reverse order
-    for cls in reversed(list(_classes)):
+    for cls in reversed(classes):
         try:
             bpy.utils.unregister_class(cls)
         except RuntimeError:
             pass
 
-    _classes.clear()
-
     # Clean up scene properties
-    if hasattr(bpy.types.Scene, "pixibox_generation_mode"):
-        del bpy.types.Scene.pixibox_generation_mode
-    if hasattr(bpy.types.Scene, "pixibox_text_prompt"):
-        del bpy.types.Scene.pixibox_text_prompt
-    if hasattr(bpy.types.Scene, "pixibox_image_path"):
-        del bpy.types.Scene.pixibox_image_path
-    if hasattr(bpy.types.Scene, "pixibox_selected_model"):
-        del bpy.types.Scene.pixibox_selected_model
-    if hasattr(bpy.types.Scene, "pixibox_is_generating"):
-        del bpy.types.Scene.pixibox_is_generating
-    if hasattr(bpy.types.Scene, "pixibox_bridge_connected"):
-        del bpy.types.Scene.pixibox_bridge_connected
+    props = [
+        "pixibox_input_type", "pixibox_text_prompt", "pixibox_image_path",
+        "pixibox_model", "pixibox_auto_import", "pixibox_export_format",
+        "pixibox_usd_format", "pixibox_import_gen_id",
+        "pixibox_live_bridge_connected", "pixibox_live_bridge_auto_import",
+        "pixibox_scene_list", "pixibox_show_scene_browser",
+    ]
+    for prop in props:
+        if hasattr(bpy.types.Scene, prop):
+            delattr(bpy.types.Scene, prop)
 
 
 if __name__ == "__main__":

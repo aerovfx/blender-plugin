@@ -8,8 +8,6 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 import bpy
-import numpy as np
-from PIL import Image
 
 
 def get_addon_preferences() -> "bpy.types.AddonPreferences":
@@ -139,12 +137,12 @@ def export_usd(
         raise RuntimeError(f"Failed to export USD: {str(e)}") from e
 
 
-def get_viewport_render() -> Optional[Image.Image]:
+def get_viewport_render() -> Optional[str]:
     """
-    Render current viewport and return as PIL Image
+    Render current viewport and return filepath
 
     Returns:
-        PIL Image of viewport or None if render failed
+        Path to rendered image or None if render failed
     """
     try:
         # Create image for rendering
@@ -168,10 +166,9 @@ def get_viewport_render() -> Optional[Image.Image]:
         scene.render.image_settings.file_format = old_format
         scene.render.filepath = old_path
 
-        # Load image
+        # Return filepath
         if os.path.exists(render_filepath):
-            image = Image.open(render_filepath)
-            return image
+            return render_filepath
         return None
     except Exception as e:
         raise RuntimeError(f"Failed to render viewport: {str(e)}") from e
