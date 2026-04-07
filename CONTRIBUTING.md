@@ -33,8 +33,8 @@ Be respectful, inclusive, and professional in all interactions.
 
 1. **Fork the repository**
    ```bash
-   git clone https://github.com/YOUR_USERNAME/pixibox-3d-blender.git
-   cd pixibox-3d-blender
+   git clone https://github.com/YOUR_USERNAME/blender-plugin.git
+   cd blender-plugin
    ```
 
 2. **Create a feature branch**
@@ -205,8 +205,8 @@ docs(readme): add installation instructions
 
 ```bash
 # Clone repository
-git clone https://github.com/pixibox/pixibox-3d-blender.git
-cd pixibox-3d-blender
+git clone https://github.com/aerovfx/blender-plugin.git
+cd blender-plugin
 
 # Create virtual environment
 python -m venv venv

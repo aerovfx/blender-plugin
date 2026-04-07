@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pixibox Blender Addon v3.0 — UI Preview</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', -apple-system, sans-serif; background: #1a1a2e; color: #e0e0e0; min-height: 100vh; display: flex; gap: 40px; padding: 40px; justify-content: center; }
+
+  h1 { text-align: center; color: #a78bfa; margin-bottom: 8px; font-size: 22px; }
+  .subtitle { text-align: center; color: #888; font-size: 13px; margin-bottom: 32px; }
+
+  /* Panel container */
+  .panel-col { width: 320px; flex-shrink: 0; }
+  .studio-col { width: 400px; flex-shrink: 0; }
+
+  .col-title { font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: #666; margin-bottom: 12px; text-align: center; }
+
+  /* Blender-style panel */
+  .panel { background: #2a2a3e; border-radius: 8px; margin-bottom: 12px; overflow: hidden; border: 1px solid #3a3a55; }
+  .panel-header { background: #33334d; padding: 8px 12px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+  .panel-header .icon { font-size: 14px; }
+  .panel-header .arrow { margin-left: auto; font-size: 10px; color: #888; transition: transform 0.2s; }
+  .panel-header:hover { background: #3d3d5c; }
+  .panel-body { padding: 12px; }
+  .panel.collapsed .panel-body { display: none; }
+  .panel.collapsed .arrow { transform: rotate(-90deg); }
+
+  /* Form elements */
+  .toggle-row { display: flex; gap: 2px; margin-bottom: 10px; }
+  .toggle-btn { flex: 1; padding: 6px; border: 1px solid #4a4a6a; background: #2a2a3e; color: #999; font-size: 12px; cursor: pointer; text-align: center; border-radius: 4px; transition: all 0.15s; }
+  .toggle-btn.active { background: #6366f1; color: #fff; border-color: #6366f1; }
+  .toggle-btn:hover:not(.active) { background: #33334d; }
+
+  .input { width: 100%; padding: 7px 10px; background: #1e1e32; border: 1px solid #3a3a55; border-radius: 4px; color: #ddd; font-size: 12px; outline: none; }
+  .input:focus { border-color: #6366f1; }
+  .input::placeholder { color: #555; }
+
+  select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 5l3 3 3-3' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; padding-right: 24px; cursor: pointer; }
+
+  .label { font-size: 11px; color: #888; margin-bottom: 4px; }
+
+  .btn { width: 100%; padding: 10px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; transition: all 0.2s; }
+  .btn-primary { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 15px rgba(99,102,241,0.3); }
+  .btn-secondary { background: #33334d; color: #ccc; border: 1px solid #4a4a6a; }
+  .btn-secondary:hover { background: #3d3d5c; }
+  .btn-success { background: linear-gradient(135deg, #10b981, #059669); color: #fff; }
+  .btn-compare { background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; }
+
+  .btn-sm { padding: 6px 12px; font-size: 11px; width: auto; }
+
+  /* Toggle switch */
+  .toggle-switch { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+  .switch { width: 36px; height: 20px; background: #3a3a55; border-radius: 10px; position: relative; cursor: pointer; transition: background 0.2s; }
+  .switch.on { background: #6366f1; }
+  .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: #fff; border-radius: 50%; transition: left 0.2s; }
+  .switch.on::after { left: 18px; }
+  .toggle-label { font-size: 12px; }
+
+  /* Status dot */
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .dot-green { background: #10b981; box-shadow: 0 0 6px #10b981; animation: pulse 2s infinite; }
+  .dot-gray { background: #555; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+  /* Image queue */
+  .image-list { max-height: 200px; overflow-y: auto; }
+  .image-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: #1e1e32; border-radius: 4px; margin-bottom: 4px; font-size: 12px; }
+  .image-item .thumb { width: 32px; height: 32px; border-radius: 4px; background: #33334d; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  .image-item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .image-item .status-badge { font-size: 10px; padding: 2px 6px; border-radius: 3px; }
+  .badge-queued { background: #333; color: #888; }
+  .badge-gen { background: rgba(99,102,241,0.2); color: #a78bfa; }
+  .badge-done { background: rgba(16,185,129,0.2); color: #34d399; }
+  .badge-err { background: rgba(239,68,68,0.2); color: #f87171; }
+  .image-item .remove { cursor: pointer; color: #666; font-size: 14px; }
+  .image-item .remove:hover { color: #f87171; }
+
+  /* Result items */
+  .result-item { display: flex; align-items: center; gap: 8px; padding: 8px; background: #1e1e32; border-radius: 6px; margin-bottom: 6px; border: 1px solid transparent; }
+  .result-item:hover { border-color: #4a4a6a; }
+  .result-item .model-tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px; }
+  .tag-trellis { background: rgba(99,102,241,0.2); color: #818cf8; }
+  .tag-hunyuan { background: rgba(236,72,153,0.2); color: #f472b6; }
+  .tag-nvidia { background: rgba(16,185,129,0.2); color: #34d399; }
+  .tag-meshy { background: rgba(245,158,11,0.2); color: #fbbf24; }
+  .result-item .meta { flex: 1; }
+  .result-item .meta .source { font-size: 10px; color: #666; }
+  .result-item .import-btn { padding: 4px 10px; background: #33334d; border: 1px solid #4a4a6a; border-radius: 4px; color: #ccc; font-size: 11px; cursor: pointer; }
+  .result-item .import-btn:hover { background: #6366f1; border-color: #6366f1; color: #fff; }
+  .result-item .winner { font-size: 14px; }
+
+  /* Comparison */
+  .compare-row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .compare-card { flex: 1; background: #1e1e32; border-radius: 8px; padding: 12px; text-align: center; border: 2px solid transparent; cursor: pointer; transition: all 0.2s; }
+  .compare-card:hover { border-color: #4a4a6a; }
+  .compare-card.winner { border-color: #f59e0b; background: rgba(245,158,11,0.05); }
+  .compare-card .model-name { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+  .compare-card .preview { width: 100%; height: 100px; background: #2a2a3e; border-radius: 6px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; font-size: 28px; }
+
+  /* Progress bar */
+  .progress-bar { width: 100%; height: 6px; background: #1e1e32; border-radius: 3px; overflow: hidden; margin: 8px 0; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, #6366f1, #a78bfa); border-radius: 3px; transition: width 0.3s; }
+
+  /* Section separator */
+  .sep { height: 1px; background: #3a3a55; margin: 10px 0; }
+
+  /* Row layout */
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row .flex { flex: 1; }
+
+  /* Flow arrow between columns */
+  .flow-arrow { display: flex; flex-direction: column; align-items: center; justify-content: center; color: #4a4a6a; font-size: 24px; }
+  .flow-label { font-size: 10px; color: #666; text-transform: uppercase; letter-spacing: 1px; }
+
+  /* Header banner */
+  .banner { text-align: center; width: 100%; margin-bottom: 24px; }
+  .version { display: inline-block; padding: 2px 10px; border-radius: 10px; background: rgba(99,102,241,0.15); color: #a78bfa; font-size: 11px; font-weight: 600; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+
+<div style="display: flex; flex-direction: column; align-items: center;">
+  <div class="banner">
+    <div class="version">v3.0.0</div>
+    <h1>Pixibox AI — Blender Addon</h1>
+    <div class="subtitle">N-Panel (Quick Actions) + Floating Asset Studio</div>
+  </div>
+
+  <div style="display: flex; gap: 40px; align-items: flex-start;">
+
+    <!-- N-PANEL SIDEBAR -->
+    <div class="panel-col">
+      <div class="col-title">N-Panel Sidebar (View3D &gt; N)</div>
+
+      <!-- Quick Generate -->
+      <div class="panel">
+        <div class="panel-header" onclick="this.parentElement.classList.toggle('collapsed')">
+          <span class="icon">🔮</span> Pixibox AI
+          <span class="arrow">▼</span>
+        </div>
+        <div class="panel-body">
+          <div class="toggle-row">
+            <div class="toggle-btn" onclick="toggleInput(this, 'text')">Text</div>
+            <div class="toggle-btn active" onclick="toggleInput(this, 'image')">Image</div>
+          </div>
+
+          <div id="input-text" style="display:none; margin-bottom: 10px;">
+            <input class="input" placeholder="A futuristic robot with glowing eyes...">
+          </div>
+          <div id="input-image" style="margin-bottom: 10px;">
+            <div class="input" style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+              📁 <span style="color:#888">character_concept.png</span>
+            </div>
+          </div>
+
+          <div class="label">AI Model</div>
+          <select class="input" style="margin-bottom: 10px;">
+            <option>Trellis 2 (Fast)</option>
+            <option>Hunyuan 3D</option>
+            <option>NVIDIA Edify 3D</option>
+            <option>Meshy v4</option>
+            <option>TripoSR v2</option>
+          </select>
+
+          <div class="row" style="margin-bottom: 10px;">
+            <button class="btn btn-primary flex">▶ Generate</button>
+            <button class="btn btn-secondary btn-sm" title="From Viewport">📷</button>
+          </div>
+
+          <div class="toggle-switch">
+            <div class="switch on" onclick="this.classList.toggle('on')"></div>
+            <span class="toggle-label">Auto-Import Model</span>
+          </div>
+
+          <div class="sep"></div>
+
+          <button class="btn btn-secondary" onclick="document.getElementById('studio').scrollIntoView({behavior:'smooth'})">
+            🪟 Open Asset Studio
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Bridge -->
+      <div class="panel">
+        <div class="panel-header" onclick="this.parentElement.classList.toggle('collapsed')">
+          <span class="dot dot-green"></span> Live Bridge
+          <span class="arrow">▼</span>
+        </div>
+        <div class="panel-body">
+          <div class="row" style="margin-bottom: 8px;">
+            <span class="dot dot-green"></span>
+            <span style="font-size: 12px;">Connected to pixibox.ai</span>
+          </div>
+          <button class="btn btn-secondary btn-sm" style="width: 100%; margin-bottom: 8px;">Disconnect</button>
+
+          <div class="toggle-switch">
+            <div class="switch on" onclick="this.classList.toggle('on')"></div>
+            <span class="toggle-label">Auto-Receive from Web</span>
+          </div>
+
+          <div class="sep"></div>
+
+          <button class="btn btn-success btn-sm" style="width: 100%;">🌐 Push Selection → Web</button>
+        </div>
+      </div>
+
+      <!-- Recent Results -->
+      <div class="panel">
+        <div class="panel-header" onclick="this.parentElement.classList.toggle('collapsed')">
+          <span class="icon">📦</span> Recent Results
+          <span class="arrow">▼</span>
+        </div>
+        <div class="panel-body">
+          <div class="result-item">
+            <span>✅</span>
+            <div class="meta">
+              <span class="model-tag tag-trellis">Trellis 2</span>
+              <div class="source">robot_concept.png</div>
+            </div>
+            <button class="import-btn">Import</button>
+          </div>
+          <div class="result-item">
+            <span>✅</span>
+            <div class="meta">
+              <span class="model-tag tag-hunyuan">Hunyuan 3D</span>
+              <div class="source">chair_design.jpg</div>
+            </div>
+            <button class="import-btn">Import</button>
+          </div>
+          <div class="result-item">
+            <span>⏳</span>
+            <div class="meta">
+              <span class="model-tag tag-nvidia">NVIDIA Edify</span>
+              <div class="source">helmet_v2.png</div>
+            </div>
+            <span style="font-size:11px; color:#888;">72%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FLOW ARROW -->
+    <div class="flow-arrow">
+      <div style="font-size: 32px;">→</div>
+      <div class="flow-label">or open</div>
+    </div>
+
+    <!-- FLOATING ASSET STUDIO -->
+    <div class="studio-col" id="studio">
+      <div class="col-title">Floating Asset Studio Window</div>
+
+      <!-- Image Queue -->
+      <div class="panel">
+        <div class="panel-header" onclick="this.parentElement.classList.toggle('collapsed')">
+          <span class="icon">🖼️</span> Image Queue
+          <span style="margin-left:auto; font-size:11px; color:#888; margin-right:8px;">5 images</span>
+          <span class="arrow">▼</span>
+        </div>
+        <div class="panel-body">
+          <div class="row" style="margin-bottom: 10px;">
+            <button class="btn btn-secondary btn-sm flex">📂 Add Images</button>
+            <button class="btn btn-secondary btn-sm" title="Clear all">🗑️</button>
+          </div>
+
+          <div class="image-list">
+            <div class="image-item">
+              <div class="thumb">🖼</div>
+              <span class="name">robot_concept.png</span>
+              <span class="status-badge badge-done">✓ Done</span>
+              <span class="remove">×</span>
+            </div>
+            <div class="image-item">
+              <div class="thumb">🖼</div>
+              <span class="name">chair_design.jpg</span>
+              <span class="status-badge badge-done">✓ Done</span>
+              <span class="remove">×</span>
+            </div>
+            <div class="image-item">
+              <div class="thumb">🖼</div>
+              <span class="name">helmet_v2.png</span>
+              <span class="status-badge badge-gen">72%</span>
+              <span class="remove">×</span>
+            </div>
+            <div class="image-item">
+              <div class="thumb">🖼</div>
+              <span class="name">sword_ref.png</span>
+              <span class="status-badge badge-queued">Queued</span>
+              <span class="remove">×</span>
+            </div>
+            <div class="image-item">
+              <div class="thumb">🖼</div>
+              <span class="name">tree_concept_v3.webp</span>
+              <span class="status-badge badge-queued">Queued</span>
+              <span class="remove">×</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Batch Generate -->
+      <div class="panel">
+        <div class="panel-header" onclick="this.parentElement.classList.toggle('collapsed')">
+          <span class="icon">⚡</span> Batch Generate
+          <span class="arrow">▼</span>
+        </div>
+        <div class="panel-body">
+          <div class="label">AI Model for All</div>
+          <select class="input" style="margin-bottom: 10px;">
+            <option>Trellis 2 (Fast)</option>
+            <option>Hunyuan 3D</option>
+            <option>NVIDIA Edify 3D</option>
+            <option>Meshy v4</option>
+          </select>
+
+          <div class="progress-bar">
+            <div class="progress-fill" style="width: 60%;"></div>
+          </div>
+          <div style="font-size: 11px; color: #888; text-align: center; margin-bottom: 10px;">3 / 5 completed</div>
+
+          <button class="btn btn-primary">▶ Generate All (5 images)</button>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div class="panel">
+        <div class="panel-header" onclick="this.parentElement.classList.toggle('collapsed')">
+          <span class="icon">📦</span> Results
+          <span style="margin-left:auto; font-size:11px; color:#10b981; margin-right:8px;">3 ready</span>
+          <span class="arrow">▼</span>
+        </div>
+        <div class="panel-body">
+          <div class="result-item">
+            <span>✅</span>
+            <div class="meta">
+              <span class="model-tag tag-trellis">Trellis 2</span>
+              <div class="source">robot_concept.png</div>
+            </div>
+            <button class="import-btn">Import</button>
+          </div>
+          <div class="result-item">
+            <span>✅</span>
+            <div class="meta">
+              <span class="model-tag tag-trellis">Trellis 2</span>
+              <div class="source">chair_design.jpg</div>
+            </div>
+            <button class="import-btn" style="background:#6366f1; border-color:#6366f1; color:#fff;">✓ Imported</button>
+          </div>
+          <div class="result-item">
+            <span>⏳</span>
+            <div class="meta">
+              <span class="model-tag tag-trellis">Trellis 2</span>
+              <div class="source">helmet_v2.png</div>
+            </div>
+            <span style="font-size:11px; color:#888;">72%</span>
+          </div>
+
+          <div class="sep"></div>
+          <button class="btn btn-success btn-sm" style="width:100%;">Import All (2 ready)</button>
+        </div>
+      </div>
+
+      <!-- Compare Models -->
+      <div class="panel">
+        <div class="panel-header" onclick="this.parentElement.classList.toggle('collapsed')">
+          <span class="icon">⚖️</span> Compare Models
+          <span class="arrow">▼</span>
+        </div>
+        <div class="panel-body">
+          <div style="font-size: 12px; color: #888; margin-bottom: 10px;">Same image, two AI models — pick the best result</div>
+
+          <div class="row" style="margin-bottom: 10px;">
+            <div class="flex">
+              <div class="label">Model A</div>
+              <select class="input">
+                <option>Trellis 2</option>
+                <option selected>Hunyuan 3D</option>
+                <option>NVIDIA Edify</option>
+              </select>
+            </div>
+            <div style="color:#666; padding-top:16px;">vs</div>
+            <div class="flex">
+              <div class="label">Model B</div>
+              <select class="input">
+                <option selected>Meshy v4</option>
+                <option>TripoSR v2</option>
+                <option>Rodin Gen-2</option>
+              </select>
+            </div>
+          </div>
+
+          <button class="btn btn-compare" style="margin-bottom: 12px;">⚖️ Compare</button>
+
+          <!-- Comparison result -->
+          <div style="font-size: 11px; color: #888; margin-bottom: 6px;">Comparison #1 — robot_concept.png</div>
+          <div class="compare-row">
+            <div class="compare-card winner" onclick="pickWinner(this)">
+              <div class="preview">🤖</div>
+              <div class="model-name">Hunyuan 3D</div>
+              <div style="font-size:11px; color:#f59e0b;">⭐ Winner</div>
+              <button class="import-btn" style="margin-top:6px; width:100%;">Import</button>
+            </div>
+            <div class="compare-card" onclick="pickWinner(this)">
+              <div class="preview">🤖</div>
+              <div class="model-name">Meshy v4</div>
+              <div style="font-size:11px; color:#666;">Click to pick</div>
+              <button class="import-btn" style="margin-top:6px; width:100%;">Import</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function toggleInput(btn, type) {
+  document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('input-text').style.display = type === 'text' ? 'block' : 'none';
+  document.getElementById('input-image').style.display = type === 'image' ? 'block' : 'none';
+}
+
+function pickWinner(card) {
+  const row = card.parentElement;
+  row.querySelectorAll('.compare-card').forEach(c => {
+    c.classList.remove('winner');
+    c.querySelector('div:nth-child(3)').textContent = 'Click to pick';
+    c.querySelector('div:nth-child(3)').style.color = '#666';
+  });
+  card.classList.add('winner');
+  card.querySelector('div:nth-child(3)').textContent = '⭐ Winner';
+  card.querySelector('div:nth-child(3)').style.color = '#f59e0b';
+}
+</script>
+</body>
+</html>

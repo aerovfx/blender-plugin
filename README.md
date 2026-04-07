@@ -22,7 +22,7 @@ Generate stunning 3D models directly in Blender using AI. Compare models from mu
 
 1. **Download** the plugin:
    ```bash
-   git clone https://github.com/pixibox/pixibox-3d-blender.git
+   git clone https://github.com/aerovfx/blender-plugin.git
    ```
 
 2. **Copy to Blender Add-ons folder**:
@@ -90,13 +90,49 @@ Generate stunning 3D models directly in Blender using AI. Compare models from mu
 4. Choose import format (GLB, USD)
 5. Model imports into your current scene
 
-### 6. Live Bridge
+### 6. Live Bridge (Real-time Connection)
 
-1. In the Pixibox panel, go to **Live Bridge** tab
-2. Click **Connect**
-3. A real-time connection is established with https://pixibox.ai
-4. Generate models on the web platform and they sync to Blender automatically
-5. Click **Disconnect** to stop syncing
+Live Bridge creates a persistent WebSocket connection between Blender and pixibox.ai, enabling one-click push from the web UI directly into your Blender viewport.
+
+#### How it works
+
+```
+pixibox.ai  ──Socket.IO──▶  Server /bridge namespace  ──▶  Blender Plugin
+   (web UI)                    (relays dcc_push)            (auto-imports GLB)
+```
+
+When the bridge is active, the pixibox.ai web app shows a **green dot** next to "Blender" in the **Publish to DCC Tools** panel — confirming the live connection.
+
+#### Setup
+
+1. **Get your API key**: Go to https://pixibox.ai/account → **API Tokens** tab → create a **DCC Plugin Key** (starts with `px_live_`)
+2. **Configure in Blender**: Open Blender → `Edit` → `Preferences` → `Add-ons` → `Pixibox 3D` → paste the API key into the **API Token** field
+3. **Set the server URL**: Enter `https://pixibox.ai` as the API URL (default)
+4. **Connect**: In the 3D Viewport, press `N` → Pixibox tab → click **Connect Bridge**
+
+#### Connection Status
+
+| Web UI Indicator | Meaning |
+|------------------|---------|
+| 🟢 Green pulsing dot | Blender is connected and ready to receive models |
+| ⚫ Gray dot | Blender is not connected — click to see setup instructions |
+| "v2.1.0" badge | Plugin version reported by the bridge handshake |
+
+#### Push Models from Web to Blender
+
+1. On https://pixibox.ai/create, add 3D models to your scene
+2. In the **Publish to DCC Tools** section, find **Blender** with the green dot
+3. Click the **→ GLB** button
+4. The model downloads and imports into Blender automatically (no file dialogs, no manual steps)
+
+#### Troubleshooting Connection
+
+| Problem | Solution |
+|---------|----------|
+| Gray dot in web UI | Check that Blender is running, addon is enabled, and bridge is connected |
+| "Invalid API key" | Regenerate a DCC Plugin Key at pixibox.ai/account (must start with `px_live_`) |
+| Connection drops | The bridge auto-reconnects every 5s; check internet/firewall |
+| Models don't appear | Ensure "Auto Import" is enabled in addon preferences |
 
 ### 7. USD Export
 
@@ -138,21 +174,22 @@ Access addon settings in `Blender Preferences` → `Add-ons` → `Pixibox 3D`:
 
 | Setting | Description | Default |
 |---------|-------------|---------|
-| API Token | Your Pixibox.ai API token | (required) |
-| API URL | Pixibox.ai API endpoint | https://api.pixibox.ai |
-| Auto Import | Auto-import generated models | Enabled |
-| Live Bridge Auto-Connect | Reconnect on startup | Enabled |
+| API Token | Your DCC Plugin Key (`px_live_…`) from pixibox.ai/account | (required) |
+| API URL | Pixibox.ai server URL | `https://pixibox.ai` |
+| Auto Import | Auto-import generated models when bridge receives them | Enabled |
+| Live Bridge Auto-Connect | Reconnect bridge on Blender startup | Enabled |
 
 ## Troubleshooting
 
 ### "Invalid API Token"
-- Verify token in addon preferences
-- Log in to https://pixibox.ai/account and regenerate token if needed
+- DCC plugins require an **Enterprise API key** (starts with `px_live_`), not a personal token
+- Go to https://pixibox.ai/account → **API Tokens** → **DCC Plugin Keys** → create a new key
+- Copy the full key and paste it in Blender addon preferences
 
 ### "Connection Failed"
 - Check internet connection
-- Verify API URL is correct
-- Check firewall/VPN settings
+- Verify API URL is `https://pixibox.ai` (not the old `api.pixibox.ai`)
+- Check firewall/VPN settings — the plugin connects via WebSocket (wss://pixibox.ai/socket.io/)
 
 ### "Generation Timeout"
 - Large models may take 2-5 minutes
@@ -160,9 +197,10 @@ Access addon settings in `Blender Preferences` → `Add-ons` → `Pixibox 3D`:
 - Try a simpler prompt or smaller model
 
 ### "Live Bridge Disconnected"
-- Enable "Live Bridge Auto-Connect" in settings
-- Click **Reconnect** button in Live Bridge tab
-- Check browser console at https://pixibox.ai for errors
+- Enable "Live Bridge Auto-Connect" in addon preferences
+- Click **Reconnect** button in the Pixibox N-panel
+- Check the **Publish to DCC Tools** section on pixibox.ai — if the dot is gray, the bridge is not connected
+- The bridge uses Socket.IO v4 protocol over WebSocket — ensure `wss://` is not blocked by your network
 
 ## API Reference
 
@@ -209,8 +247,8 @@ filepath = api.download_model(
 
 ## Support
 
-- Documentation: https://docs.pixibox.ai/blender
-- Report Issues: https://github.com/pixibox/pixibox-3d-blender/issues
+- Documentation: https://pixibox.ai/plugins/blender/docs
+- Report Issues: https://github.com/aerovfx/blender-plugin/issues
 - Discord: https://discord.gg/pixibox
 - Email: support@pixibox.ai
 

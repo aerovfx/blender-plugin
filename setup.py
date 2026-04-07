@@ -8,14 +8,14 @@ with open("README.md", "r", encoding="utf-8") as fh:
     long_description = fh.read()
 
 setup(
-    name="pixibox-3d-blender",
+    name="pixibox-blender-addon",
     version="2.0.0",
     author="Pixibox.ai",
     author_email="dev@pixibox.ai",
     description="Pixibox 3D - AI-powered 3D model generation for Blender",
     long_description=long_description,
     long_description_content_type="text/markdown",
-    url="https://github.com/pixibox/pixibox-3d-blender",
+    url="https://github.com/aerovfx/blender-plugin",
     packages=find_packages(),
     classifiers=[
         "Development Status :: 5 - Production/Stable",
@@ -48,8 +48,8 @@ setup(
         ],
     },
     project_urls={
-        "Bug Reports": "https://github.com/pixibox/pixibox-3d-blender/issues",
-        "Documentation": "https://docs.pixibox.ai/blender",
-        "Source Code": "https://github.com/pixibox/pixibox-3d-blender",
+        "Bug Reports": "https://github.com/aerovfx/blender-plugin/issues",
+        "Documentation": "https://pixibox.ai/plugins/blender/docs",
+        "Source Code": "https://github.com/aerovfx/blender-plugin",
     },
 )

@@ -181,8 +181,8 @@ class PixiboxLiveBridge:
         self._ping_interval = eio_data.get("pingInterval", 25000) / 1000
         self._ping_timeout = eio_data.get("pingTimeout", 20000) / 1000
 
-        # 2) Send Socket.IO CONNECT to /bridge namespace with auth token
-        connect_packet = f'40/bridge,{json.dumps({"token": self.api_key})}'
+        # 2) Send Socket.IO CONNECT to /bridge namespace with auth token + DCC identity
+        connect_packet = f'40/bridge,{json.dumps({"token": self.api_key, "dcc_tool": "blender", "dcc_version": "2.1.0"})}'
         self.ws.send(connect_packet)
 
         # 3) Receive Socket.IO CONNECT ack: 40/bridge,{...}

@@ -1,65 +1,87 @@
 bl_info = {
-    "name": "Pixibox AI - 3D Generation",
+    "name": "Pixibox AI — 3D Asset Studio",
     "author": "Pixibox.ai",
-    "version": (2, 1, 0),
+    "version": (3, 0, 0),
     "blender": (3, 6, 0),
-    "location": "View3D > Sidebar > Pixibox",
-    "description": "Generate 3D models from images or text using AI, with USD support and Live Bridge sync",
+    "location": "View3D > Sidebar > Pixibox  |  View3D > Header > Pixibox Studio",
+    "description": "AI-powered 3D generation with multi-image batch, model comparison, live bridge, and floating studio window",
     "category": "Import-Export",
     "doc_url": "https://pixibox.ai/docs/blender",
     "tracker_url": "https://github.com/aerovfx/blender-plugin/issues",
 }
 
 import bpy
-from . import operators, panels, preferences
+from . import preferences, operators, panels, studio
+
 
 classes = [
+    # Preferences
     preferences.PixiboxPreferences,
+    # Property Groups (must register before operators that use them)
+    studio.PixiboxImageItem,
+    studio.PixiboxResultItem,
+    studio.PixiboxStudioProps,
+    # Operators — Quick actions
     operators.PIXIBOX_OT_set_api_key,
     operators.PIXIBOX_OT_open_dashboard,
     operators.PIXIBOX_OT_generate,
     operators.PIXIBOX_OT_generate_from_viewport,
-    operators.PIXIBOX_OT_import_usd,
-    operators.PIXIBOX_OT_push_scene,
     operators.PIXIBOX_OT_toggle_live_bridge,
-    operators.PIXIBOX_OT_browse_scenes,
-    panels.PIXIBOX_PT_main_panel,
+    operators.PIXIBOX_OT_push_to_dcc,
+    # Operators — Studio window
+    studio.PIXIBOX_OT_open_studio,
+    studio.PIXIBOX_OT_add_images,
+    studio.PIXIBOX_OT_remove_image,
+    studio.PIXIBOX_OT_clear_images,
+    studio.PIXIBOX_OT_batch_generate,
+    studio.PIXIBOX_OT_import_result,
+    studio.PIXIBOX_OT_import_all_results,
+    studio.PIXIBOX_OT_compare_models,
+    studio.PIXIBOX_OT_pick_comparison_winner,
+    # UI Lists
+    studio.PIXIBOX_UL_image_list,
+    studio.PIXIBOX_UL_result_list,
+    # Panels — N-panel sidebar
+    panels.PIXIBOX_PT_quick_gen,
+    panels.PIXIBOX_PT_bridge,
+    panels.PIXIBOX_PT_results,
+    # Floating window
+    studio.PIXIBOX_PT_studio_images,
+    studio.PIXIBOX_PT_studio_generate,
+    studio.PIXIBOX_PT_studio_results,
+    studio.PIXIBOX_PT_studio_compare,
 ]
 
 
 def register():
-    """Register all classes and scene properties."""
+    """Register all classes and properties."""
     for cls in classes:
         bpy.utils.register_class(cls)
 
-    # Register panel UI properties
+    # Attach studio props to Scene
+    bpy.types.Scene.pixibox = bpy.props.PointerProperty(type=studio.PixiboxStudioProps)
+
+    # Register N-panel scene properties
     panels.register_scene_properties()
 
 
 def unregister():
     """Unregister all classes and clean up."""
-    # Stop Live Bridge if running
+    # Disconnect Live Bridge
     bridge = operators.get_bridge()
     if bridge:
         bridge.stop()
+
+    # Remove scene properties
+    panels.unregister_scene_properties()
+    if hasattr(bpy.types.Scene, "pixibox"):
+        del bpy.types.Scene.pixibox
 
     for cls in reversed(classes):
         try:
             bpy.utils.unregister_class(cls)
         except RuntimeError:
             pass
-
-    # Clean up scene properties
-    props = [
-        "pixibox_input_type", "pixibox_text_prompt", "pixibox_image_path",
-        "pixibox_model", "pixibox_auto_import", "pixibox_export_format",
-        "pixibox_usd_format", "pixibox_import_gen_id",
-        "pixibox_live_bridge_connected", "pixibox_live_bridge_auto_import",
-        "pixibox_scene_list", "pixibox_show_scene_browser",
-    ]
-    for prop in props:
-        if hasattr(bpy.types.Scene, prop):
-            delattr(bpy.types.Scene, prop)
 
 
 if __name__ == "__main__":

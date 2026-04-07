@@ -30,7 +30,7 @@ class PixiboxAPI:
         self.headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "User-Agent": "Blender-Pixibox-Plugin/2.0",
+            "User-Agent": "Blender-Pixibox-Plugin/3.0",
         }
 
     # ── internal helpers ──────────────────────────────────────
@@ -93,9 +93,17 @@ class PixiboxAPI:
             if not gen_type:
                 return False, None, f"Invalid input_type: {input_type!r}. Use 'image' or 'text'."
 
+            # For images: if input_data is a local file path, upload first
+            actual_input = input_data
+            if gen_type == "image_to_3d" and os.path.isfile(input_data):
+                ok, img_url, msg = self.upload_image(input_data)
+                if not ok:
+                    return False, None, f"Image upload failed: {msg}"
+                actual_input = img_url
+
             payload: Dict[str, Any] = {
                 "type": gen_type,
-                "input": input_data,
+                "input": actual_input,
                 "model": model,
             }
 

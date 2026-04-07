@@ -1,99 +1,92 @@
-"""Pixibox addon preferences."""
+"""Addon preferences — stored persistently in Blender user prefs."""
 
 import bpy
-from bpy.props import StringProperty, EnumProperty, BoolProperty
-from .api import PixiboxAPI
+from bpy.props import StringProperty, BoolProperty, EnumProperty, IntProperty
 
 
 class PixiboxPreferences(bpy.types.AddonPreferences):
-    """Addon preferences for Pixibox AI."""
-
     bl_idname = __package__
 
     api_key: StringProperty(
         name="API Key",
-        description="Your Pixibox.ai API key (px_live_...)",
+        description="Your Pixibox DCC Plugin key (px_live_…). Get one at pixibox.ai/account → API Tokens",
         subtype="PASSWORD",
         default="",
     )
 
+    server_url: StringProperty(
+        name="Server URL",
+        description="Pixibox server (default: https://pixibox.ai)",
+        default="https://pixibox.ai",
+    )
+
     default_model: EnumProperty(
-        name="Default Model",
+        name="Default AI Model",
         items=[
-            ("trellis-2", "Trellis 2", "Fast, high-quality 3D generation"),
-            ("hunyuan-3d", "Hunyuan 3D", "High-quality photorealistic models"),
-            ("nvidia-edify", "NVIDIA Edify 3D", "Professional 3D generation"),
+            ("trellis-2", "Trellis 2 (Fast)", ""),
+            ("hunyuan-3d", "Hunyuan 3D", ""),
+            ("nvidia-edify", "NVIDIA Edify 3D", ""),
+            ("meshy-v4", "Meshy v4", ""),
+            ("triposr-v2", "TripoSR v2", ""),
+            ("rodin-gen2", "Rodin Gen-2", ""),
         ],
         default="trellis-2",
     )
 
     auto_import: BoolProperty(
-        name="Auto-Import Models",
-        description="Automatically import generated models into scene",
+        name="Auto-Import after Generation",
+        description="Automatically import the GLB into the viewport when generation completes",
         default=True,
     )
 
-    server_url: StringProperty(
-        name="Server URL",
-        description="Pixibox server URL (leave empty for production)",
-        default="",
+    auto_connect_bridge: BoolProperty(
+        name="Auto-Connect Live Bridge",
+        description="Automatically start the Live Bridge when Blender launches",
+        default=False,
     )
 
-    output_directory: StringProperty(
-        name="Output Directory",
-        description="Directory for downloaded models",
+    output_dir: StringProperty(
+        name="Download Folder",
+        description="Where downloaded GLB files are saved",
         subtype="DIR_PATH",
-        default="",
+        default="//pixibox_assets/",
+    )
+
+    max_batch_size: IntProperty(
+        name="Max Batch Size",
+        description="Maximum images in one batch generation",
+        default=10,
+        min=1,
+        max=50,
     )
 
     def draw(self, context):
-        """Draw preferences UI."""
         layout = self.layout
 
-        # Header
-        row = layout.row()
-        row.label(text="Pixibox AI - 3D Generation", icon="PLUGIN")
-
-        layout.separator()
-
-        # API Key Section
+        # API Key
         box = layout.box()
-        col = box.column()
-        col.label(text="Authentication", icon="LOCK")
-        col.prop(self, "api_key", text="API Key")
+        box.label(text="Authentication", icon="LOCKED")
+        row = box.row(align=True)
+        row.prop(self, "api_key")
+        row.operator("pixibox.set_api_key", text="", icon="KEY_HLT")
+        box.label(text="pixibox.ai/account → API Tokens → Create DCC Plugin Key", icon="INFO")
 
-        row = col.row()
-        row.operator(
-            "pixibox.set_api_key",
-            text="Validate Key",
-            icon="CHECKMARK",
-        )
-
-        # Get key link
-        row = col.row()
-        row.label(text="Get your API key at: https://pixibox.ai/dashboard")
-
-        layout.separator()
-
-        # Settings Section
+        # Defaults
         box = layout.box()
-        col = box.column()
-        col.label(text="Settings", icon="PREFERENCES")
-        col.prop(self, "default_model", text="Default Model")
-        col.prop(self, "auto_import", text="Auto-Import")
-        col.prop(self, "output_directory")
-        col.prop(self, "server_url", text="Server URL (advanced)")
+        box.label(text="Defaults", icon="PREFERENCES")
+        box.prop(self, "default_model")
+        box.prop(self, "auto_import")
+        box.prop(self, "auto_connect_bridge")
+        box.prop(self, "max_batch_size")
 
-        layout.separator()
-
-        # Documentation
+        # Advanced
         box = layout.box()
-        col = box.column()
-        col.label(text="Documentation", icon="INFO")
-        col.label(text="Docs: https://pixibox.ai/docs/blender")
-        col.label(text="Issues: https://github.com/aerovfx/blender-plugin/issues")
+        box.label(text="Advanced", icon="MODIFIER")
+        box.prop(self, "server_url")
+        box.prop(self, "output_dir")
 
 
 def get_preferences():
-    """Get addon preferences."""
-    return bpy.context.preferences.addons[__package__].preferences
+    """Return the PixiboxPreferences instance."""
+    addon = bpy.context.preferences.addons.get(__package__)
+    return addon.preferences if addon else None

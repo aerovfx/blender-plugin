@@ -14,8 +14,8 @@ Complete guide for setting up, developing, and testing the Pixibox 3D Blender ad
 ### 1. Clone Repository
 
 ```bash
-git clone https://github.com/pixibox/pixibox-3d-blender.git
-cd pixibox-3d-blender
+git clone https://github.com/aerovfx/blender-plugin.git
+cd blender-plugin
 ```
 
 ### 2. Install Dependencies
@@ -359,12 +359,12 @@ pytest --cov=pixibox_addon
 
 - **Blender Python API**: https://docs.blender.org/api/current/
 - **Blender Add-on Guide**: https://docs.blender.org/manual/en/latest/addons/
-- **Pixibox API Docs**: https://docs.pixibox.ai/api
+- **Pixibox API Docs**: https://pixibox.ai/plugins/blender/docs
 - **PEP 8 Style Guide**: https://pep8.org/
 
 ## Support
 
-- GitHub Issues: https://github.com/pixibox/pixibox-3d-blender/issues
+- GitHub Issues: https://github.com/aerovfx/blender-plugin/issues
 - Discord: https://discord.gg/pixibox
 - Email: dev@pixibox.ai
 

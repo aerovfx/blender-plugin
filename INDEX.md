@@ -219,7 +219,7 @@ Logging:
 
 1. **Download addon**
    ```bash
-   git clone https://github.com/pixibox/pixibox-3d-blender.git
+   git clone https://github.com/aerovfx/blender-plugin.git
    ```
 
 2. **Install to Blender addons folder**
@@ -342,11 +342,11 @@ bridge.disconnect()
 
 | Resource | URL |
 |----------|-----|
-| GitHub | https://github.com/pixibox/pixibox-3d-blender |
-| Documentation | https://docs.pixibox.ai/blender |
-| API Docs | https://docs.pixibox.ai/api |
+| GitHub | https://github.com/aerovfx/blender-plugin |
+| Documentation | https://pixibox.ai/plugins/blender/docs |
+| API Docs | https://pixibox.ai/plugins/blender/docs |
 | Blender API | https://docs.blender.org/api/current/ |
-| Issues | https://github.com/pixibox/pixibox-3d-blender/issues |
+| Issues | https://github.com/aerovfx/blender-plugin/issues |
 | Discord | https://discord.gg/pixibox |
 | Email | support@pixibox.ai |
 

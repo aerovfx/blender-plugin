@@ -93,6 +93,6 @@ New features are automatically available:
 ---
 
 For more information, visit:
-- GitHub: https://github.com/pixibox/pixibox-3d-blender
-- Documentation: https://docs.pixibox.ai/blender
+- GitHub: https://github.com/aerovfx/blender-plugin
+- Documentation: https://pixibox.ai/plugins/blender/docs
 - Support: support@pixibox.ai

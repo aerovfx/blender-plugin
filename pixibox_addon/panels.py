@@ -1,271 +1,240 @@
-"""Blender UI panel for Pixibox AI."""
+"""N-panel sidebar — compact quick-actions for everyday use.
+
+Layout:
+  ┌─ Quick Generate ────────────────┐
+  │  [Text / Image toggle]          │
+  │  [prompt or file picker]        │
+  │  AI Model: [dropdown]           │
+  │  [▶ Generate]  [📷 Viewport]   │
+  │  [★ Open Asset Studio]         │
+  └─────────────────────────────────┘
+  ┌─ Live Bridge ───────────────────┐
+  │  ● Connected to pixibox.ai      │
+  │  Auto-push: [on]                │
+  │  [Connect / Disconnect]         │
+  └─────────────────────────────────┘
+  ┌─ Recent Results ────────────────┐
+  │  ✔ trellis-2  01:23  [Import]   │
+  │  ✔ hunyuan    01:45  [Import]   │
+  │  … loading …                    │
+  └─────────────────────────────────┘
+"""
 
 import bpy
 from bpy.props import StringProperty, EnumProperty, BoolProperty
 from .preferences import get_preferences
-from .api import PixiboxAPI
 from .operators import get_bridge
 
 
-class PIXIBOX_PT_main_panel(bpy.types.Panel):
-    """Main Pixibox panel in 3D Viewport sidebar."""
+# ─── Quick Generate Panel ─────────────────────────────────────────────────────
 
+class PIXIBOX_PT_quick_gen(bpy.types.Panel):
     bl_label = "Pixibox AI"
-    bl_idname = "PIXIBOX_PT_main_panel"
+    bl_idname = "PIXIBOX_PT_quick_gen"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "Pixibox"
+    bl_order = 0
 
-    # Cache API key validation to avoid HTTP call on every panel redraw
-    _api_key_cache = {"key": "", "valid": False}
+    def draw_header(self, context):
+        self.layout.label(text="", icon="PLUGIN")
 
     def draw(self, context):
-        """Draw the panel UI."""
         layout = self.layout
         prefs = get_preferences()
+        scn = context.scene
 
-        # Check API key status (cached to avoid HTTP call every redraw)
-        api_key_valid = False
-        if prefs.api_key:
-            cache = PIXIBOX_PT_main_panel._api_key_cache
-            if cache["key"] == prefs.api_key:
-                api_key_valid = cache["valid"]
-            else:
-                api = PixiboxAPI(prefs.api_key)
-                api_key_valid, _ = api.validate_api_key()
-                PIXIBOX_PT_main_panel._api_key_cache = {"key": prefs.api_key, "valid": api_key_valid}
-
-        # Header with API status
-        row = layout.row(align=True)
-        if api_key_valid:
-            row.label(text="API Key: Connected", icon="CHECKMARK")
-        else:
-            row.label(text="API Key: Not Set", icon="ERROR")
-
-        # Set API Key button
-        if not api_key_valid:
-            layout.operator("pixibox.set_api_key", icon="KEY_HLT")
-            layout.separator()
-            layout.label(
-                text="Get your API key at pixibox.ai/dashboard", icon="INFO"
-            )
+        # ── API Key gate ──────────────────────────────────────────────
+        if not prefs or not prefs.api_key:
+            col = layout.column(align=True)
+            col.label(text="API Key required", icon="ERROR")
+            col.operator("pixibox.set_api_key", icon="KEY_HLT")
+            col.separator()
+            col.label(text="pixibox.ai/account → API Tokens", icon="INFO")
             return
 
-        layout.separator()
-
-        # Input Type Selection
-        row = layout.row()
-        row.label(text="Input Type:", icon="PREVIEW_RANGE")
-        row.prop(context.scene, "pixibox_input_type", expand=True)
-
-        # Input Field (dynamic based on type)
-        if context.scene.pixibox_input_type == "text":
-            layout.label(text="Text Prompt:", icon="WORDWRAP_ON")
-            layout.prop(
-                context.scene, "pixibox_text_prompt", text="", icon="OUTLINER_DATA_EMPTY"
-            )
-        else:
-            layout.label(text="Image File:", icon="IMAGE_DATA")
-            layout.prop(
-                context.scene, "pixibox_image_path", text="", icon="FILE_IMAGE"
-            )
-
-        layout.separator()
-
-        # Model Selection
-        layout.label(text="AI Model:", icon="EXPERIMENTAL")
-        layout.prop(context.scene, "pixibox_model", expand=False)
-
-        layout.separator()
-
-        # Generation Options
-        box = layout.box()
-        box.label(text="Options", icon="PREFERENCES")
-        box.prop(context.scene, "pixibox_auto_import", toggle=True)
-
-        layout.separator()
-
-        # Generate Button
+        # ── Input type toggle ─────────────────────────────────────────
         row = layout.row(align=True)
-        row.scale_y = 1.5
-        if not hasattr(context.scene, "pixibox_generating"):
-            row.operator("pixibox.generate", icon="PLAY")
+        row.prop(scn, "pixibox_input_type", expand=True)
+
+        # ── Input field ───────────────────────────────────────────────
+        if scn.pixibox_input_type == "text":
+            layout.prop(scn, "pixibox_text_prompt", text="", icon="SMALL_TRI_RIGHT_VEC")
         else:
-            row.operator("pixibox.generate", icon="PLAY")
+            layout.prop(scn, "pixibox_image_path", text="")
 
-        # Viewport Screenshot Option
+        # ── AI model ──────────────────────────────────────────────────
+        layout.prop(scn, "pixibox_model", text="Model")
+
+        # ── Action buttons ────────────────────────────────────────────
         row = layout.row(align=True)
-        row.operator("pixibox.generate_from_viewport", text="From Viewport", icon="RENDER_RESULT")
+        row.scale_y = 1.4
+
+        gen_op = row.operator("pixibox.generate", text="Generate", icon="PLAY")
+        row.operator("pixibox.generate_from_viewport", text="", icon="CAMERA_DATA")
+
+        # ── Auto-import toggle ────────────────────────────────────────
+        layout.prop(scn, "pixibox_auto_import", toggle=True, icon="IMPORT")
 
         layout.separator()
 
-        # Dashboard Link
-        row = layout.row()
-        row.operator("pixibox.open_dashboard", text="Open Dashboard", icon="WORLD")
+        # ── Open Studio button ────────────────────────────────────────
+        row = layout.row(align=True)
+        row.scale_y = 1.3
+        row.operator(
+            "pixibox.open_studio",
+            text="Open Asset Studio",
+            icon="WINDOW",
+        )
 
-        layout.separator()
 
-        # Export Section
-        box = layout.box()
-        box.label(text="Export", icon="EXPORT")
-        row = box.row()
-        row.prop(context.scene, "pixibox_export_format", text="Format")
-        row = box.row()
-        row.operator("pixibox.push_scene", text="Push Scene", icon="EXTERNAL_DATA")
+# ─── Live Bridge Panel ────────────────────────────────────────────────────────
 
-        layout.separator()
+class PIXIBOX_PT_bridge(bpy.types.Panel):
+    bl_label = "Live Bridge"
+    bl_idname = "PIXIBOX_PT_bridge"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "Pixibox"
+    bl_order = 1
+    bl_options = {"DEFAULT_CLOSED"}
 
-        # USD Import Section
-        box = layout.box()
-        box.label(text="Import USD", icon="IMPORT")
-        row = box.row()
-        row.prop(context.scene, "pixibox_usd_format", text="Format")
-        row = box.row()
-        row.prop(context.scene, "pixibox_import_gen_id", text="")
-        row = box.row()
-        row.operator("pixibox.import_usd", text="Import USD", icon="IMPORT")
-
-        layout.separator()
-
-        # Live Bridge Section
-        box = layout.box()
-        box.label(text="Live Bridge", icon="LINKED")
-
-        # Connection status indicator (uses module-level bridge)
+    def draw_header(self, context):
         bridge = get_bridge()
-        bridge_connected = bridge is not None and bridge.is_connected()
+        connected = bridge is not None and bridge.is_connected()
+        self.layout.label(text="", icon="CHECKMARK" if connected else "X")
 
-        row = box.row(align=True)
-        if bridge_connected:
-            row.label(text="Status: Connected", icon="CHECKMARK")
-            row.operator(
-                "pixibox.toggle_live_bridge", text="Disconnect", icon="X", depress=True
-            )
+    def draw(self, context):
+        layout = self.layout
+        scn = context.scene
+        bridge = get_bridge()
+        connected = bridge is not None and bridge.is_connected()
+
+        # Status row
+        row = layout.row(align=True)
+        if connected:
+            row.label(text="Connected to pixibox.ai", icon="LINKED")
         else:
-            row.label(text="Status: Disconnected", icon="X")
-            row.operator(
-                "pixibox.toggle_live_bridge", text="Connect", icon="PLAY"
-            )
+            row.label(text="Disconnected", icon="UNLINKED")
 
-        # Auto-import toggle
-        box.prop(context.scene, "pixibox_live_bridge_auto_import", toggle=True)
+        # Toggle button
+        row = layout.row(align=True)
+        if connected:
+            row.operator("pixibox.toggle_live_bridge", text="Disconnect", icon="X", depress=True)
+        else:
+            row.operator("pixibox.toggle_live_bridge", text="Connect", icon="PLAY")
 
-        layout.separator()
+        # Auto-push option
+        layout.prop(scn, "pixibox_bridge_auto_push", toggle=True, icon="EXPORT")
 
-        # Scene Browser Section
-        row = layout.row()
-        row.operator("pixibox.browse_scenes", text="Browse Generations", icon="FILEBROWSER")
+        # Push current selection
+        if connected:
+            row = layout.row(align=True)
+            row.operator("pixibox.push_to_dcc", text="Push Selection → Web", icon="WORLD_DATA")
 
-        if context.scene.pixibox_show_scene_browser:
-            try:
-                import json
-                scenes = json.loads(context.scene.pixibox_scene_list)
-                if scenes:
-                    box = layout.box()
-                    box.label(text="Recent Generations", icon="TIME")
-                    for scene in scenes[:5]:
-                        row = box.row()
-                        gen_id = scene.get("id", "Unknown")[:12] + "..."
-                        row.label(text=gen_id)
-                        row.operator(
-                            "pixibox.import_usd",
-                            text="Import",
-                            icon="IMPORT",
-                        ).generation_id = scene.get("id", "")
-            except:
-                pass
 
-        layout.separator()
+# ─── Recent Results Panel ─────────────────────────────────────────────────────
 
-        # History Section — uses the scene list loaded by browse_scenes
-        # (pixibox_generations was never registered; use pixibox_scene_list instead)
+class PIXIBOX_PT_results(bpy.types.Panel):
+    bl_label = "Recent Results"
+    bl_idname = "PIXIBOX_PT_results"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "Pixibox"
+    bl_order = 2
+    bl_options = {"DEFAULT_CLOSED"}
 
+    def draw(self, context):
+        layout = self.layout
+        px = context.scene.pixibox
+
+        if len(px.results) == 0:
+            layout.label(text="No results yet", icon="INFO")
+            layout.label(text="Generate models to see them here")
+            return
+
+        for i, r in enumerate(px.results):
+            box = layout.box()
+            row = box.row(align=True)
+
+            # Status icon
+            if r.status == "completed":
+                row.label(text="", icon="CHECKMARK")
+            elif r.status == "failed":
+                row.label(text="", icon="ERROR")
+            else:
+                row.label(text="", icon="SORTTIME")
+
+            # Model name + source image
+            col = row.column()
+            col.label(text=r.ai_model)
+            if r.source_name:
+                col.label(text=r.source_name, icon="IMAGE_DATA")
+
+            # Import button
+            if r.status == "completed" and r.glb_url:
+                op = row.operator("pixibox.import_result", text="", icon="IMPORT")
+                op.result_index = i
+
+
+# ─── Scene property registration ──────────────────────────────────────────────
 
 def register_scene_properties():
-    """Register scene properties for UI state."""
-    bpy.types.Scene.pixibox_input_type = EnumProperty(
-        name="Input Type",
+    S = bpy.types.Scene
+
+    S.pixibox_input_type = EnumProperty(
+        name="Input",
         items=[
-            ("text", "Text", "Generate from text prompt"),
-            ("image", "Image", "Generate from image file"),
+            ("text", "Text", "Text prompt"),
+            ("image", "Image", "Image file"),
         ],
-        default="text",
+        default="image",
     )
 
-    bpy.types.Scene.pixibox_text_prompt = StringProperty(
-        name="Text Prompt",
-        description="Describe the 3D model you want to generate",
-        default="A red cube with metallic surface",
+    S.pixibox_text_prompt = StringProperty(
+        name="Prompt",
+        description="Describe the 3D model to generate",
+        default="",
     )
 
-    bpy.types.Scene.pixibox_image_path = StringProperty(
-        name="Image Path",
-        description="Path to input image file",
+    S.pixibox_image_path = StringProperty(
+        name="Image",
+        description="Path to input image",
         subtype="FILE_PATH",
         default="",
     )
 
-    bpy.types.Scene.pixibox_model = EnumProperty(
+    S.pixibox_model = EnumProperty(
         name="AI Model",
         items=[
-            ("trellis-2", "Trellis 2 (Fast)", "Fast, high-quality 3D generation"),
-            ("hunyuan-3d", "Hunyuan 3D", "High-quality photorealistic models"),
-            ("nvidia-edify", "NVIDIA Edify 3D", "Professional 3D generation"),
+            ("trellis-2", "Trellis 2 (Fast)", ""),
+            ("hunyuan-3d", "Hunyuan 3D", ""),
+            ("nvidia-edify", "NVIDIA Edify 3D", ""),
+            ("meshy-v4", "Meshy v4", ""),
+            ("triposr-v2", "TripoSR v2", ""),
+            ("rodin-gen2", "Rodin Gen-2", ""),
         ],
         default="trellis-2",
     )
 
-    bpy.types.Scene.pixibox_auto_import = BoolProperty(
+    S.pixibox_auto_import = BoolProperty(
         name="Auto-Import Model",
-        description="Automatically import generated model into scene",
+        description="Import GLB into viewport when done",
         default=True,
     )
 
-    bpy.types.Scene.pixibox_export_format = EnumProperty(
-        name="Export Format",
-        items=[
-            ("usd", "USD (USDA)", "ASCII USD format"),
-            ("glb", "GLB", "Binary glTF format"),
-            ("obj", "OBJ", "Wavefront OBJ format"),
-        ],
-        default="usd",
-    )
-
-    bpy.types.Scene.pixibox_usd_format = EnumProperty(
-        name="USD Format",
-        items=[
-            ("usda", "USDA (ASCII)", "Human-readable USD format"),
-            ("usdz", "USDZ (Zipped)", "Compressed USD with textures"),
-        ],
-        default="usda",
-    )
-
-    bpy.types.Scene.pixibox_import_gen_id = StringProperty(
-        name="Generation ID",
-        description="ID of generation to import from Pixibox",
-        default="",
-    )
-
-    bpy.types.Scene.pixibox_live_bridge_connected = BoolProperty(
-        name="Live Bridge Connected",
-        description="Live Bridge connection status",
-        default=False,
-    )
-
-    bpy.types.Scene.pixibox_live_bridge_auto_import = BoolProperty(
-        name="Auto-Import on Live Bridge",
-        description="Automatically import new models generated on Pixibox web",
+    S.pixibox_bridge_auto_push = BoolProperty(
+        name="Auto-Receive from Web",
+        description="Auto-import models pushed from pixibox.ai web app",
         default=True,
     )
 
-    bpy.types.Scene.pixibox_scene_list = StringProperty(
-        name="Scene List",
-        description="JSON list of recent generations",
-        default="[]",
-    )
 
-    bpy.types.Scene.pixibox_show_scene_browser = BoolProperty(
-        name="Show Scene Browser",
-        description="Show generation browser in panel",
-        default=False,
-    )
+def unregister_scene_properties():
+    props = [
+        "pixibox_input_type", "pixibox_text_prompt", "pixibox_image_path",
+        "pixibox_model", "pixibox_auto_import", "pixibox_bridge_auto_push",
+    ]
+    for p in props:
+        if hasattr(bpy.types.Scene, p):
+            delattr(bpy.types.Scene, p)
